@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Secret Santa 2026</title>
-<meta name="description" content="Your personal Secret Santa gift tag. Pick a PIN and unwrap who you're buying for.">
+<meta name="description" content="Secret Santa 2026: tap your name, enter your PIN and pick a present to see who you're buying for.">
 <meta name="theme-color" content="#041a14">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
@@ -65,6 +65,17 @@ button{font:inherit;color:inherit}
 .burst i{position:absolute;left:50%;top:50%;width:8px;height:8px;border-radius:2px;background:var(--c);opacity:0}
 .gift.open .burst i{animation:pop .9s ease-out forwards}
 @keyframes pop{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(320deg)}}
+.names{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-top:18px}
+.names button{min-height:52px;border-radius:14px;border:1.5px solid #d8e6dd;background:#fff;color:var(--tagink);font-family:Fredoka,sans-serif;font-size:19px;font-weight:600;cursor:pointer;box-shadow:0 3px 0 #d8e6dd}
+.names button:active{transform:translateY(2px);box-shadow:none}
+.boxes{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;max-width:330px;margin:26px auto 4px}
+.box{position:relative;aspect-ratio:1;border:0;border-radius:12px;cursor:pointer;background:var(--c);box-shadow:0 6px 0 #0002;animation:bob 2s ease-in-out infinite alternate;animation-delay:var(--d)}
+.box::before,.box::after{content:"";position:absolute;background:var(--r)}
+.box::before{left:42%;width:16%;top:0;bottom:0}.box::after{top:42%;height:16%;left:0;right:0}
+.box i{position:absolute;left:50%;top:-12px;width:30px;height:16px;margin-left:-15px;border-radius:50% 50% 0 0;border:5px solid var(--r);border-bottom:0}
+.box:hover{transform:scale(1.06)}
+@keyframes bob{to{transform:translateY(-5px)}}
+.back{margin-top:14px;background:none;border:0;color:#5a7466;text-decoration:underline;cursor:pointer;min-height:44px}
 .foot{text-align:center;color:var(--mut);font-size:13px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.snow{display:none}}
 </style></head><body>
@@ -95,14 +106,13 @@ button{font:inherit;color:inherit}
 </header>
 <main class="band" style="padding-top:0"><div class="wrap">
 <div class="lights" id="lights" aria-hidden="true"></div>
-<div class="card" id="card"><h2>Unwrapping your tag…</h2></div>
+<div class="card" id="card"><h2>Who are you?</h2></div>
 </div></main>
-<footer class="band foot">This is your personal link. Don't share it, or someone could see who you got. Merry Christmas!</footer>
+<footer class="band foot">Tap your name, enter the secret 2-digit PIN you were sent privately, and pick a present. Never tell anyone your PIN. Merry Christmas!</footer>
 
 <script>{
 const NAMES=["Miran","Ramyar","Ravyar","Sarmad","Chena","Siwan","Hajar","Hezha","Varya","Ninya","Shaza","Zhila"];
 const N=NAMES.length,COLS=['#ff4d5e','#f5c451','#4fa3ff','#47d18c','#ff8ad8'];
-const M=2147483647n,A=1103515245n,B=12345678n,AINV=2104886853n;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fnv=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return h};
@@ -118,26 +128,17 @@ const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},se
   $('count').textContent=days>1?`${days} sleeps until the gift swap!`:days===1?'One more sleep until the gift swap!':days===0?'Gift swap is today!':'';
 }
 
-function decode(code){
-  if(!/^[0-9a-z]{1,7}$/.test(code))return null;
-  const x=BigInt(parseInt(code,36));if(x>=M)return null;
-  const p=Number((((x-B)%M+M)%M)*AINV%M);
-  const check=p%7,r=Math.floor(p/7),t=r%12,g=Math.floor(r/12)%12,nonce=Math.floor(r/144);
-  return (nonce<10000&&check===(g*3+t*5+nonce)%7&&g!==t)?{g,t}:null;
-}
-const code=(location.hash||'').slice(1).toLowerCase().trim();
-const me=decode(code);
+const SALT="5d264f13a5af",PH=[3561771251, 870866867, 2846273768, 90901878, 2497419525, 114788682, 113732325, 3495570037, 4179260187, 3485945983, 743428676, 998112025],ENC=[4, 8, 6, 10, 3, 9, 2, 8, 6, 7, 10, 9];
 const card=$('card');
-const PK='ss26-pin-'+code;
-let fails=0,lockUntil=0,padKey=null;
-
-function show(html,onclick){card.innerHTML=html;card.onclick=onclick||null;padKey=null}
+let padKey=null;
+const kF=i=>'ss26-fails-'+i,kL=i=>'ss26-lock-'+i;
+function show(html,onclick){card.innerHTML=html;card.onclick=onclick||null;padKey=null;window.scrollTo({top:card.offsetTop-20,behavior:'smooth'})}
 function pad(title,sub,cb){
   let v='';
   const keys=[1,2,3,4,5,6,7,8,9,'',0,'del'];
   show(`<h2>${title}</h2><p class="sub" id="msg">${sub}</p><div class="dots" id="dots"><i></i><i></i></div>
-  <div class="pad">${keys.map(k=>k===''?'<span></span>':k==='del'?'<button data-k="del" aria-label="Delete">&#9003;</button>':`<button data-k="${k}">${k}</button>`).join('')}</div>`,
-  e=>{const b=e.target.closest('button');if(b&&b.dataset.k)press(b.dataset.k)});
+  <div class="pad">${keys.map(k=>k===''?'<span></span>':k==='del'?'<button data-k="del" aria-label="Delete">&#9003;</button>':`<button data-k="${k}">${k}</button>`).join('')}</div><button class="back" data-back>Not you? Go back</button>`,
+  e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.back!==undefined)return home();if(b.dataset.k)press(b.dataset.k)});
   const dots=()=>{const d=$('dots');if(d)[...d.children].forEach((x,i)=>x.classList.toggle('f',i<v.length))};
   function press(k){
     if(k==='del'){v=v.slice(0,-1);dots();return}
@@ -147,45 +148,36 @@ function pad(title,sub,cb){
   }
   padKey=press;
 }
-const hashPin=pin=>String(fnv('p|'+code+'|'+pin));
-
-function start(){
-  if(!me){show(`<h2>This link is missing its magic</h2><p class="sub">Every friend gets their own personal link from the organiser. Ask them to send yours again, and open it exactly as sent.</p>`);return}
-  const n=esc(NAMES[me.g]);
-  if(!store.get(PK)){
-    show(`<h2>Hi ${n}!</h2><p class="sub">This is your own Secret Santa tag. First, pick a secret 2-digit PIN so nobody else who picks up your phone can peek.</p><div class="row"><button class="btn" data-go>Let's go</button></div>`,
-    e=>{if(e.target.closest('[data-go]'))newPin()});
-  }else unlock();
+function home(){
+  show(`<h2>Who are you?</h2><p class="sub">Tap your own name. You'll need the PIN you were sent privately.</p><div class="names">${NAMES.map((n,i)=>`<button data-i="${i}">${esc(n)}</button>`).join('')}</div>`,
+  e=>{const b=e.target.closest('[data-i]');if(b)unlock(+b.dataset.i)});
 }
-function newPin(){
-  pad('Pick a secret PIN','Two digits only you (and Santa) will know',first=>{
-    pad('Type it again','Just to be sure',second=>{
-      if(second!==first){newPin();const m=$('msg');m.textContent="Those didn't match. Pick a PIN again.";m.className='sub bad';return}
-      store.set(PK,hashPin(first));reveal();
-    });
+function unlock(i){
+  const n=esc(NAMES[i]);
+  const wait=Math.ceil(((+store.get(kL(i))||0)-Date.now())/60000);
+  if(wait>0){show(`<h2>Santa says wait</h2><p class="sub">Too many wrong PINs for ${n}. Try again in ${wait} minute${wait>1?'s':''}.</p><button class="back" data-back>Back to names</button>`,e=>{if(e.target.closest('[data-back]'))home()});return}
+  pad(`Hi ${n}`,'Enter your secret 2-digit PIN',(pin,bad)=>{
+    if(fnv('p|'+SALT+'|'+i+'|'+pin)===PH[i]){store.set(kF(i),'0');pick(i,(ENC[i]-fnv('k|'+SALT+'|'+pin+'|'+i)%N+N)%N);return}
+    const f=(+store.get(kF(i))||0)+1;store.set(kF(i),String(f));
+    if(f>=3){store.set(kF(i),'0');store.set(kL(i),String(Date.now()+5*60000));unlock(i);return}
+    bad(`Wrong PIN. ${3-f} ${3-f===1?'try':'tries'} left.`);
   });
 }
-function unlock(){
-  const n=esc(NAMES[me.g]);
-  const wait=Math.ceil((lockUntil-Date.now())/1000);
-  if(wait>0){show(`<h2>Santa says wait</h2><p class="sub">Too many wrong PINs. Try again in ${wait} seconds.</p><div class="row"><button class="btn" data-go>Try again</button></div>`,e=>{if(e.target.closest('[data-go]'))unlock()});return}
-  pad(`Welcome back, ${n}`,'Enter your 2-digit PIN',(pin,bad)=>{
-    if(hashPin(pin)===store.get(PK)){fails=0;reveal();return}
-    fails++;
-    if(fails>=3){fails=0;lockUntil=Date.now()+30000;unlock();return}
-    bad(`Wrong PIN. ${3-fails} ${3-fails===1?'try':'tries'} left.`);
-  });
+function pick(i,t){
+  const C=[['#d9223a','#f5c451'],['#1b7a4c','#ff4d5e'],['#2f6fd1','#fff'],['#f5c451','#d9223a'],['#7a2bbf','#f5c451'],['#fffaf0','#1b7a4c']];
+  show(`<h2>${esc(NAMES[i])}, pick a present!</h2><p class="sub">One of these has your Secret Santa name inside.</p><div class="boxes">${C.map((c,k)=>`<button class="box" style="--c:${c[0]};--r:${c[1]};--d:-${(k*.35).toFixed(2)}s" aria-label="Present ${k+1}"><i></i></button>`).join('')}</div>`,
+  e=>{if(e.target.closest('.box'))reveal(i,t)});
 }
-function reveal(){
+function reveal(i,t){
   const conf=Array.from({length:26},(_,k)=>{const a=k/26*6.283,r=90+Math.random()*70;return `<i style="--c:${COLS[k%5]};--x:${(Math.cos(a)*r).toFixed(0)}px;--y:${(Math.sin(a)*r).toFixed(0)}px"></i>`}).join('');
-  show(`<h2>${esc(NAMES[me.g])}, Santa has a present for you</h2><p class="sub">Tap the box to unwrap who you're buying for.</p>
-  <button class="gift" id="gift" aria-label="Unwrap"><svg class="bow" viewBox="0 0 90 44" aria-hidden="true"><path d="M45 30C30 2 6 4 8 22c1 10 22 10 37 8Z" fill="#f5c451"/><path d="M45 30C60 2 84 4 82 22c-1 10-22 10-37 8Z" fill="#e8b23a"/><path d="M41 30l-10 14h8l6-8 6 8h8L49 30Z" fill="#e8b23a"/><circle cx="45" cy="29" r="7" fill="#f5c451"/></svg><span class="burst">${conf}</span><span class="cta">Tap to unwrap</span><span class="who" aria-live="polite"><small>You're the Secret Santa for</small><strong>${esc(NAMES[me.t])}</strong></span></button>
+  show(`<h2>Unwrapping…</h2><p class="sub">${esc(NAMES[i])}, you're buying a gift for:</p>
+  <div class="gift" id="gift"><svg class="bow" viewBox="0 0 90 44" aria-hidden="true"><path d="M45 30C30 2 6 4 8 22c1 10 22 10 37 8Z" fill="#f5c451"/><path d="M45 30C60 2 84 4 82 22c-1 10-22 10-37 8Z" fill="#e8b23a"/><path d="M41 30l-10 14h8l6-8 6 8h8L49 30Z" fill="#e8b23a"/><circle cx="45" cy="29" r="7" fill="#f5c451"/></svg><span class="burst">${conf}</span><span class="cta">&nbsp;</span><span class="who" aria-live="polite"><small>You're the Secret Santa for</small><strong>${esc(NAMES[t])}</strong></span></div>
   <div class="row"><button class="btn" data-hide>Hide it</button></div>
   <p class="small">Your match is fixed and can't change. Budget: exactly 25,000 IQD.</p>`,
-  e=>{if(e.target.closest('#gift'))$('gift').classList.add('open');if(e.target.closest('[data-hide]'))unlock()});
+  e=>{if(e.target.closest('[data-hide]'))home()});
+  setTimeout(()=>{const g=$('gift');if(g){g.classList.add('open');card.querySelector('h2').textContent='Ta-da!'}},600);
 }
 document.addEventListener('keydown',e=>{if(!padKey)return;if(/^[0-9]$/.test(e.key))padKey(e.key);else if(e.key==='Backspace')padKey('del')});
-window.addEventListener('hashchange',()=>location.reload());
-start();
+home();
 }</script>
 </body></html>
