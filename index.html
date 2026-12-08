@@ -108,7 +108,7 @@ button{font:inherit;color:inherit}
 <div class="lights" id="lights" aria-hidden="true"></div>
 <div class="card" id="card"><h2>Who are you?</h2></div>
 </div></main>
-<footer class="band foot">Tap your name, enter the secret 2-digit PIN you were sent privately, and pick a present. Never tell anyone your PIN. Merry Christmas!</footer>
+<footer class="band foot">Tap your own name, create your secret 2-digit PIN, and pick a present. Only open your own name. Merry Christmas!</footer>
 
 <script>{
 const NAMES=["Miran","Ramyar","Ravyar","Sarmad","Chena","Siwan","Hajar","Hezha","Varya","Ninya","Shaza","Zhila"];
@@ -128,10 +128,12 @@ const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},se
   $('count').textContent=days>1?`${days} sleeps until the gift swap!`:days===1?'One more sleep until the gift swap!':days===0?'Gift swap is today!':'';
 }
 
-const SALT="5d264f13a5af",PH=[3561771251, 870866867, 2846273768, 90901878, 2497419525, 114788682, 113732325, 3495570037, 4179260187, 3485945983, 743428676, 998112025],ENC=[4, 8, 6, 10, 3, 9, 2, 8, 6, 7, 10, 9];
+const SALT="5d264f13a5af",ENC=[9, 0, 2, 7, 6, 4, 7, 0, 11, 11, 5, 10];
 const card=$('card');
 let padKey=null;
-const kF=i=>'ss26-fails-'+i,kL=i=>'ss26-lock-'+i;
+const kF=i=>'ss26-fails-'+i,kL=i=>'ss26-lock-'+i,kP=i=>'ss26-mypin-'+i;
+const match=i=>(ENC[i]-fnv('d|'+SALT+'|'+i)%N+N)%N;
+const hp=(i,pin)=>String(fnv('p|'+SALT+'|'+i+'|'+pin));
 function show(html,onclick){card.innerHTML=html;card.onclick=onclick||null;padKey=null;window.scrollTo({top:card.offsetTop-20,behavior:'smooth'})}
 function pad(title,sub,cb){
   let v='';
@@ -149,18 +151,31 @@ function pad(title,sub,cb){
   padKey=press;
 }
 function home(){
-  show(`<h2>Who are you?</h2><p class="sub">Tap your own name. You'll need the PIN you were sent privately.</p><div class="names">${NAMES.map((n,i)=>`<button data-i="${i}">${esc(n)}</button>`).join('')}</div>`,
+  show(`<h2>Who are you?</h2><p class="sub">Tap your own name. First time? You'll create your own secret 2-digit PIN.</p><div class="names">${NAMES.map((n,i)=>`<button data-i="${i}">${esc(n)}</button>`).join('')}</div>`,
   e=>{const b=e.target.closest('[data-i]');if(b)unlock(+b.dataset.i)});
 }
 function unlock(i){
   const n=esc(NAMES[i]);
+  if(!store.get(kP(i))){
+    show(`<h2>Hi ${n}!</h2><p class="sub">Only tap ahead if you're ${n}. Create a secret 2-digit PIN so nobody else can peek on this phone.</p><div class="row"><button class="btn" data-go>Create my PIN</button></div><button class="back" data-back>Not you? Go back</button>`,
+    e=>{if(e.target.closest('[data-back]'))return home();if(e.target.closest('[data-go]'))newPin(i)});
+    return;
+  }
   const wait=Math.ceil(((+store.get(kL(i))||0)-Date.now())/60000);
   if(wait>0){show(`<h2>Santa says wait</h2><p class="sub">Too many wrong PINs for ${n}. Try again in ${wait} minute${wait>1?'s':''}.</p><button class="back" data-back>Back to names</button>`,e=>{if(e.target.closest('[data-back]'))home()});return}
-  pad(`Hi ${n}`,'Enter your secret 2-digit PIN',(pin,bad)=>{
-    if(fnv('p|'+SALT+'|'+i+'|'+pin)===PH[i]){store.set(kF(i),'0');pick(i,(ENC[i]-fnv('k|'+SALT+'|'+pin+'|'+i)%N+N)%N);return}
+  pad(`Welcome back, ${n}`,'Enter your secret 2-digit PIN',(pin,bad)=>{
+    if(hp(i,pin)===store.get(kP(i))){store.set(kF(i),'0');pick(i,match(i));return}
     const f=(+store.get(kF(i))||0)+1;store.set(kF(i),String(f));
     if(f>=3){store.set(kF(i),'0');store.set(kL(i),String(Date.now()+5*60000));unlock(i);return}
     bad(`Wrong PIN. ${3-f} ${3-f===1?'try':'tries'} left.`);
+  });
+}
+function newPin(i){
+  pad('Create your PIN','Pick any two digits only you will know',first=>{
+    pad('Type it again','Just to be sure',second=>{
+      if(second!==first){newPin(i);const m=$('msg');m.textContent="Those didn't match. Create your PIN again.";m.className='sub bad';return}
+      store.set(kP(i),hp(i,first));pick(i,match(i));
+    });
   });
 }
 function pick(i,t){
